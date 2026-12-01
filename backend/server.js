@@ -252,9 +252,8 @@ app.post("/api/demand-plans", async (req, res) => {
     }
 });
 
-// DemandIQ AI Assistant
 
-// DemandIQ Built-in Assistant (No paid API required)
+// DemandIQ Conversational Built-in Assistant
 app.post("/api/ai-assistant", async (req, res) => {
     try {
         const question = req.body.question;
@@ -273,71 +272,77 @@ app.post("/api/ai-assistant", async (req, res) => {
             "SELECT name, category, price, stock FROM products"
         );
 
-        const q = question.toLowerCase();
-
         if (products.length === 0) {
             return res.json({
-                answer: "Your inventory is empty. Please add some grocery products first."
+                answer: "Your inventory is empty! Add some grocery products first 😊"
             });
         }
 
-        const lowStock = products.filter(p => Number(p.stock) <= 10);
-        const outOfStock = products.filter(p => Number(p.stock) === 0);
+        const normalize = value => value
+            .toLowerCase()
+            .replace(/[^a-z0-9\s]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+
+        const q = normalize(question);
+
+        const singular = word =>
+            word.endsWith("s") ? word.slice(0, -1) : word;
+
+        const matches = products.filter(p => {
+            const name = normalize(p.name);
+            return q.includes(name) ||
+                q.split(" ").some(word =>
+                    singular(word) === singular(name)
+                );
+        });
+
+        const lowest = Math.min(...products.map(p => Number(p.stock)));
+        const highest = Math.max(...products.map(p => Number(p.stock)));
+
+        const lowItems = products.filter(p => Number(p.stock) <= 10);
+        const emptyItems = products.filter(p => Number(p.stock) === 0);
 
         let answer = "";
 
-        if (q.includes("low stock") || q.includes("running low")) {
-            answer = lowStock.length
-                ? "These products have 10 or fewer units in stock:\n" +
-                  lowStock.map(p => `${p.name}: ${p.stock} units`).join("\n")
-                : "Great! No products currently have 10 or fewer units in stock.";
-        }
-        else if (q.includes("out of stock") || q.includes("empty stock")) {
-            answer = outOfStock.length
-                ? "These products are out of stock:\n" +
-                  outOfStock.map(p => p.name).join(", ")
-                : "Good news! No products are currently out of stock.";
-        }
-        else if (q.includes("all products") || q.includes("inventory")) {
-            answer = "Here is your current inventory:\n" +
-                products.map(p =>
-                    `${p.name}: ${p.stock} units | Price: ${p.price}`
-                ).join("\n");
-        }
-        else if (q.includes("price") || q.includes("cost")) {
-            const matches = products.filter(p =>
-                q.includes(p.name.toLowerCase())
-            );
-
-            answer = matches.length
-                ? matches.map(p => `${p.name}: ${p.price}`).join("\n")
-                : "Please mention the grocery product name to check its price.";
-        }
-        else {
-            const matches = products.filter(p =>
-                q.includes(p.name.toLowerCase())
-            );
-
-            if (matches.length) {
-                answer = matches.map(p =>
-                    `${p.name} has ${p.stock} units in stock. Price: ${p.price}.`
-                ).join("\n") +
-                "\nFor a restocking recommendation, use the Demand Planner with weekly sales.";
-            } else {
-                answer = "I can help you check grocery stock, prices, low-stock items and out-of-stock products. Try asking: 'Show my inventory' or 'Which products have low stock?'";
-            }
+        // Greetings
+        if (/^(hi|hello|hey|hii|heyy)$/.test(q)) {
+            answer = "Hey! 😊 Welcome to DemandIQ. How can I help you with your groceries today?";
         }
 
-        res.json({ answer });
+        // Thanks
+        else if (q.includes("thank")) {
+            answer = "You're most welcome! 😊 I'm always ready to help with your grocery inventory.";
+        }
 
-    } catch (error) {
-        console.error("DemandIQ Assistant error:", error);
-        res.status(500).json({
-            message: "Could not retrieve inventory information."
-        });
-    }
-});
+        // Casual replies
+        else if (/^(ok|okay|oh great|great|nice|awesome|cool)$/.test(q)) {
+            answer = "Glad to hear that! 😊 Would you like me to check anything else?";
+        }
 
+        // Help
+        else if (q.includes("help") || q.includes("what can you do")) {
+            answer = "I can help you check grocery stock, prices, lowest-stock products, highest-stock products and demand planning. Just ask me naturally!";
+        }
+
+        // Lowest stock
+        else if (
+            q.includes("lowest stock") ||
+            q.includes("least stock") ||
+            q.includes("smallest stock") ||
+            q.includes("minimum stock") ||
+            q.includes("least amount")
+        ) {
+            const items = products.filter(p => Number(p.stock) === lowest);
+
+            answer = "The product" + (items.length > 1 ? "s" : "") +
+                " with the lowest stock " + (items.length > 1 ? "are " : "is ") +
+                items.map(p => p.name + " (" + p.stock + " units)").join(", ") +
+                ". Keep an eye on " + (items.length > 1 ? "these products" : "this product") + " when restocking!";
+        }
+
+        // Highest stock
+       
 const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
