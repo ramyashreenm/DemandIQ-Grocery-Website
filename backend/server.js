@@ -350,6 +350,66 @@ else if (
     q.includes("maximum stock")
 ) {
     const items = products.filter(p => Number(p.stock) === highest);
+    answer = "The highest-stock product is: " +
+        items.map(p => p.name + " (" + p.stock + " units)").join(", ");
+}
+else if (
+    q.includes("prices") ||
+    q.includes("show price") ||
+    q.includes("price list") ||
+    q.includes("cost of all")
+) {
+    answer = "Here are all your grocery prices:\n" +
+        products.map(p => p.name + ": " + Number(p.price).toFixed(2)).join("\n");
+}
+else if (q.includes("out of stock") || q.includes("no stock")) {
+    answer = emptyItems.length
+        ? "These products are out of stock: " + emptyItems.map(p => p.name).join(", ")
+        : "Good news! No products are out of stock.";
+}
+else if (q.includes("low stock") || q.includes("running low")) {
+    answer = lowItems.length
+        ? "These products have 10 or fewer units:\n" +
+          lowItems.map(p => p.name + ": " + p.stock + " units").join("\n")
+        : "Great! No products currently have 10 or fewer units.";
+}
+else if (
+    q.includes("inventory") ||
+    q.includes("all products") ||
+    q.includes("grocery stock") ||
+    q.includes("show stock")
+) {
+    answer = "Here is your current inventory:\n" +
+        products.map(p => p.name + ": " + p.stock + " units | Price: " +
+            Number(p.price).toFixed(2)).join("\n");
+}
+else if (matches.length > 0) {
+    answer = matches.map(p =>
+        p.name + " has " + p.stock + " units in stock and costs " +
+        Number(p.price).toFixed(2) + "."
+    ).join("\n");
+}
+else {
+    answer = "I'm happy to help! 😊 Ask me about grocery stock, prices, lowest-stock products or your inventory.";
+}
+
+res.json({ answer });
+
+} catch (error) {
+    console.error("DemandIQ Assistant error:", error);
+    res.status(500).json({
+        message: "Could not retrieve inventory information."
+    });
+}
+});
+
+else if (
+    q.includes("highest stock") ||
+    q.includes("most stock") ||
+    q.includes("largest stock") ||
+    q.includes("maximum stock")
+) {
+    const items = products.filter(p => Number(p.stock) === highest);
 
     answer = "The product" + (items.length > 1 ? "s" : "") +
         " with the highest stock " + (items.length > 1 ? "are " : "is ") +
