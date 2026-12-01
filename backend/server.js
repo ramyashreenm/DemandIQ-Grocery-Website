@@ -253,88 +253,91 @@ app.post("/api/demand-plans", async (req, res) => {
 });
 
 // DemandIQ AI Assistant
+
+// DemandIQ Built-in Assistant (No paid API required)
 app.post("/api/ai-assistant", async (req, res) => {
     try {
         const question = req.body.question;
 
         if (
             typeof question !== "string" ||
-            question.trim().length === 0 ||
+            !question.trim() ||
             question.length > 500
         ) {
             return res.status(400).json({
-                message: "Please enter a question under 500 characters."
+                message: "Please enter a valid question."
             });
         }
 
-        if (!process.env.OPENAI_API_KEY) {
-            return res.status(503).json({
-                message: "AI assistant is not configured yet."
-            });
-        }
-
-        // Get current grocery inventory from your database
         const [products] = await pool.query(
             "SELECT name, category, price, stock FROM products"
         );
 
-        const inventory = products.map(product => ({
-            name: product.name,
-            category: product.category,
-            price: Number(product.price),
-            stock: Number(product.stock)
-        }));
+        const q = question.toLowerCase();
 
-        const response = await fetch(
-            "https://api.openai.com/v1/responses",
-            {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`
-                },
-                body: JSON.stringify({
-                    model: "gpt-4.1-mini",
-                    instructions:
-                        "You are DemandIQ, a helpful grocery inventory assistant. " +
-                        "Use the provided inventory to answer questions about products, " +
-                        "stock, prices, and restocking. Never invent inventory values. " +
-                        "If information is missing, say so. Keep answers simple and concise.",
-                    input:
-                        "Current inventory:\n" +
-                        JSON.stringify(inventory) +
-                        "\n\nUser question: " +
-                        question.trim()
-                })
-            }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            console.error("OpenAI API error:", data.error?.message);
-            return res.status(502).json({
-                message: "The AI service could not answer right now."
+        if (products.length === 0) {
+            return res.json({
+                answer: "Your inventory is empty. Please add some grocery products first."
             });
         }
 
-        const answer = data.output_text;
+        const lowStock = products.filter(p => Number(p.stock) <= 10);
+        const outOfStock = products.filter(p => Number(p.stock) === 0);
 
-        if (!answer) {
-            return res.status(502).json({
-                message: "The AI returned an empty answer."
-            });
+        let answer = "";
+
+        if (q.includes("low stock") || q.includes("running low")) {
+            answer = lowStock.length
+                ? "These products have 10 or fewer units in stock:\n" +
+                  lowStock.map(p => `${p.name}: ${p.stock} units`).join("\n")
+                : "Great! No products currently have 10 or fewer units in stock.";
+        }
+        else if (q.includes("out of stock") || q.includes("empty stock")) {
+            answer = outOfStock.length
+                ? "These products are out of stock:\n" +
+                  outOfStock.map(p => p.name).join(", ")
+                : "Good news! No products are currently out of stock.";
+        }
+        else if (q.includes("all products") || q.includes("inventory")) {
+            answer = "Here is your current inventory:\n" +
+                products.map(p =>
+                    `${p.name}: ${p.stock} units | Price: ${p.price}`
+                ).join("\n");
+        }
+        else if (q.includes("price") || q.includes("cost")) {
+            const matches = products.filter(p =>
+                q.includes(p.name.toLowerCase())
+            );
+
+            answer = matches.length
+                ? matches.map(p => `${p.name}: ${p.price}`).join("\n")
+                : "Please mention the grocery product name to check its price.";
+        }
+        else {
+            const matches = products.filter(p =>
+                q.includes(p.name.toLowerCase())
+            );
+
+            if (matches.length) {
+                answer = matches.map(p =>
+                    `${p.name} has ${p.stock} units in stock. Price: ${p.price}.`
+                ).join("\n") +
+                "\nFor a restocking recommendation, use the Demand Planner with weekly sales.";
+            } else {
+                answer = "I can help you check grocery stock, prices, low-stock items and out-of-stock products. Try asking: 'Show my inventory' or 'Which products have low stock?'";
+            }
         }
 
         res.json({ answer });
 
     } catch (error) {
-        console.error("AI assistant error:", error.message);
+        console.error("DemandIQ Assistant error:", error);
         res.status(500).json({
-            message: "Something went wrong with the AI assistant."
+            message: "Could not retrieve inventory information."
         });
     }
 });
+
 const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
